@@ -7,7 +7,13 @@ A minimalist, lightweight native macOS menu bar monitor.
 </p>
 
 ## Installation
-> Requires macOS 14 (Sonoma) or later and the Xcode Command Line Tools.
+> Requires macOS 14 (Sonoma) or later.
+
+```sh
+brew install --cask 9zxu/tap/meter
+```
+
+Or build from source (needs the Xcode Command Line Tools):
 
 ```sh
 scripts/install.sh
