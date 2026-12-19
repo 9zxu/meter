@@ -10,6 +10,11 @@ public enum Format {
         number(Double(bytes) / (base * base * base)) + " GB"
     }
 
+    /// Decimal bytes in MB below 1 GB, GB above.
+    public static func bytes(_ bytes: UInt64) -> String {
+        bytes < 999_500_000 ? number(Double(bytes) / 1e6) + " MB" : gigabytes(bytes, base: 1000)
+    }
+
     public static func rate(_ bytesPerSecond: Double) -> String {
         let kilo = max(bytesPerSecond, 0) / 1000
         if kilo < 999.5 { return number(kilo) + " KB/s" }

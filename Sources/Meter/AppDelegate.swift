@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                              weight: .regular)
         cpu.submenu = makeMenu(coreItems())
         memory.submenu = makeMenu([swap])
+        let clear = NSMenuItem(title: "Clear Cache…", action: #selector(clearCache), keyEquivalent: "")
+        clear.target = self
+        storage.submenu = makeMenu([clear])
 
         let open = NSMenuItem(title: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "")
         open.target = self
@@ -131,6 +134,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @objc private func clearCache() {
+        Task.detached {
+            let sized = CacheCleaner.targets().map { ($0, CacheCleaner.size(of: $0)) }
+            await self.confirmClear(sized)
+        }
+    }
+
+    private func confirmClear(_ sized: [(url: URL, bytes: UInt64)]) {
+        let bytes = sized.reduce(0) { $0 + $1.bytes }
+        guard bytes > 0 else {
+            notify("Nothing to clear", "Caches are already empty.")
+            return
+        }
+        // Group app cache folders under their app, then show the largest.
+        var byName: [String: UInt64] = [:]
+        for (url, size) in sized {
+            let name = CacheCleaner.appCacheNames.contains(url.lastPathComponent)
+                ? url.deletingLastPathComponent().lastPathComponent : url.lastPathComponent
+            byName[name, default: 0] += size
+        }
+        let largest = byName.sorted { $0.value > $1.value }.prefix(3)
+            .map { "\($0.key)  \(Format.bytes($0.value))" }.joined(separator: "\n")
+
+        let alert = NSAlert()
+        alert.messageText = "Clear \(Format.bytes(bytes)) of caches?"
+        alert.informativeText = "Apps and developer tools rebuild their caches when needed. Largest:\n\(largest)"
+        alert.addButton(withTitle: "Clear")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let targets = sized.map(\.url)
+        Task.detached {
+            let freed = CacheCleaner.clear(targets)
+            await self.didClear(freed)
+        }
+    }
+
+    private func didClear(_ freed: UInt64) {
+        sampler.refreshStorage()
+        ticksSinceStorage = 0
+        update()
+        notify("Cleared \(Format.bytes(freed))", storage.value)
     }
 
     func menuWillOpen(_ menu: NSMenu) {

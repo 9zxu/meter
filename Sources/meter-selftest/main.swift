@@ -25,6 +25,29 @@ check(Format.rate(0) == "0 KB/s" && Format.rate(900) == "0.9 KB/s" && Format.rat
 check(Format.rate(999_600) == "1 MB/s" && Format.rate(1_234_000) == "1.2 MB/s", "MB/s")
 check(Format.rate(2_500_000_000) == "2.5 GB/s", "GB/s")
 
+check(Format.bytes(126_000_000) == "126 MB" && Format.bytes(5_400_000) == "5.4 MB", "MB below 1 GB")
+check(Format.bytes(999_600_000) == "1 GB" && Format.bytes(12_300_000_000) == "12 GB", "GB from 1 GB")
+
+let home = FileManager.default.temporaryDirectory.appending(path: "meter-selftest-\(UUID().uuidString)")
+let caches = home.appending(path: "Library/Caches")
+let support = home.appending(path: "Library/Application Support")
+let keep = [caches.appending(path: "com.apple.akd"), caches.appending(path: "CloudKit"),
+            caches.appending(path: "com.hnc.Discord.ShipIt"), support.appending(path: "Slack/storage")]
+let cache = [caches.appending(path: "ru.keepcoder.Telegram"), support.appending(path: "Slack/Code Cache"),
+             home.appending(path: ".npm/_cacache")]
+for dir in keep + cache {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: dir.appending(path: "f").path, contents: Data(count: 100_000))
+}
+FileManager.default.createFile(atPath: caches.appending(path: "loose.db").path, contents: Data(count: 100_000))
+let targets = CacheCleaner.targets(home: home)
+check(Set(targets.map(\.lastPathComponent)) == ["ru.keepcoder.Telegram", "loose.db", "Code Cache", "_cacache"],
+      "finds caches by rule, skips Apple caches, updates and app data")
+check(CacheCleaner.clear(targets) >= 400_000, "freed bytes")
+check(CacheCleaner.targets(home: home).isEmpty && keep.allSatisfy { FileManager.default.fileExists(atPath: $0.path) },
+      "keeps system caches and app data")
+try? FileManager.default.removeItem(at: home)
+
 var alert = MemoryAlert()
 check(alert.check(0.95) == nil, "first sample has nothing to compare")
 check(alert.check(0.96) != nil, "above 90% and up 1%")

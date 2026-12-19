@@ -6,7 +6,7 @@ final class MetricItem: NSMenuItem {
     private static let barSize = NSSize(width: 56, height: 6)
 
     private var label = ""
-    private var value = "—"
+    private(set) var value = "—"
     private var fraction: Double?
     private var hasBar = false
 
